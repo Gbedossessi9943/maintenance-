@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Équipements - Maintenance Prédictive{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2><i class="fas fa-cogs"></i> Gestion des Équipements</h2>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-list"></i> Liste des Équipements</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped" id="equipmentTable">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Nom</th>
+                                    <th>Type</th>
+                                    <th>Localisation</th>
+                                    <th>État</th>
+                                    <th>Santé</th>
+                                    <th>Dernière Maintenance</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="equipmentTableBody">
+                                <!-- Les données seront chargées via JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-pie"></i> Répartition par Type</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="equipmentTypeChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-heartbeat"></i> État de Santé Global</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="healthStatusChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function loadEquipmentData() {
+    fetch('/api/equipment/list')
+        .then(response => response.json())
+        .then(data => {
+            const tbody = document.getElementById('equipmentTableBody');
+            tbody.innerHTML = '';
+            
+            data.forEach(equipment => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${equipment.id}</td>
+                    <td>${equipment.name}</td>
+                    <td>${equipment.type}</td>
+                    <td>${equipment.location}</td>
+                    <td>
+                        <span class="badge badge-${getStatusClass(equipment.status)}">
+                            ${equipment.status}
+                        </span>
+                    </td>
+                    <td>
+                        <div class="progress">
+                            <div class="progress-bar bg-${getHealthClass(equipment.health)}" 
+                                 style="width: ${equipment.health}%">
+                                ${equipment.health}%
+                            </div>
+                        </div>
+                    </td>
+                    <td>${equipment.last_maintenance || 'N/A'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-info" onclick="viewDetails('${equipment.id}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="btn btn-sm btn-warning" onclick="scheduleMaintenance('${equipment.id}')">
+                            <i class="fas fa-wrench"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+            
+            updateCharts(data);
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+            showNotification('Erreur lors du chargement des équipements', 'error');
+        });
+}
+
+function getStatusClass(status) {
+    switch(status.toLowerCase()) {
+        case 'operational': return 'success';
+        case 'maintenance': return 'warning';
+        case 'critical': return 'danger';
+        default: return 'secondary';
+    }
+}
+
+function getHealthClass(health) {
+    if (health >= 80) return 'success';
+    if (health >= 60) return 'warning';
+    return 'danger';
+}
+
+function viewDetails(equipmentId) {
+    showNotification(`Détails de l'équipement ${equipmentId}`, 'info');
+}
+
+function scheduleMaintenance(equipmentId) {
+    if (confirm(`Planifier une maintenance pour l'équipement ${equipmentId} ?`)) {
+        showNotification('Maintenance planifiée avec succès', 'success');
+        loadEquipmentData();
+    }
+}
+
+function updateCharts(data) {
+    // Graphique de répartition par type
+    const typeData = {};
+    data.forEach(eq => {
+        typeData[eq.type] = (typeData[eq.type] || 0) + 1;
+    });
+    
+    // Graphique d'état de santé
+    const healthData = {
+        'Bon': data.filter(eq => eq.health >= 80).length,
+        'Moyen': data.filter(eq => eq.health >= 60 && eq.health < 80).length,
+        'Critique': data.filter(eq => eq.health < 60).length
+    };
+    
+    // Mettre à jour les graphiques Chart.js
+    updateChart('equipmentTypeChart', Object.keys(typeData), Object.values(typeData));
+    updateChart('healthStatusChart', Object.keys(healthData), Object.values(healthData));
+}
+
+function updateChart(canvasId, labels, data) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: data,
+                backgroundColor: ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6c757d']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false
+        }
+    });
+}
+
+// Charger les données au chargement de la page
+document.addEventListener('DOMContentLoaded', loadEquipmentData);
+
+// Rafraîchir les données toutes les 30 secondes
+setInterval(loadEquipmentData, 30000);
+</script>
+{% endblock %}

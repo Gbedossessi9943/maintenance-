@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}Paramètres - Maintenance Prédictive{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2><i class="fas fa-cog"></i> Paramètres du Système</h2>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-sliders-h"></i> Configuration</h5>
+                </div>
+                <div class="card-body">
+                    <form id="settingsForm">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6>Paramètres de Monitoring</h6>
+                                <div class="form-group">
+                                    <label for="updateInterval">Intervalle de mise à jour (secondes)</label>
+                                    <input type="number" class="form-control" id="updateInterval" value="5" min="1" max="60">
+                                </div>
+                                <div class="form-group">
+                                    <label for="alertThreshold">Seuil d'alerte (%)</label>
+                                    <input type="number" class="form-control" id="alertThreshold" value="80" min="0" max="100">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <h6>Notifications</h6>
+                                <div class="form-group">
+                                    <div class="form-check">
+                                        <input type="checkbox" class="form-check-input" id="emailNotifications" checked>
+                                        <label class="form-check-label" for="emailNotifications">
+                                            Notifications par email
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <div class="form-check">
+                                        <input type="checkbox" class="form-check-input" id="smsNotifications">
+                                        <label class="form-check-label" for="smsNotifications">
+                                            Notifications SMS
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row mt-3">
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> Sauvegarder
+                                </button>
+                                <button type="button" class="btn btn-secondary ml-2" onclick="resetSettings()">
+                                    <i class="fas fa-undo"></i> Réinitialiser
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-database"></i> Base de Données</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <button class="btn btn-info" onclick="exportData()">
+                                <i class="fas fa-download"></i> Exporter les données
+                            </button>
+                        </div>
+                        <div class="col-md-6">
+                            <button class="btn btn-warning" onclick="clearLogs()">
+                                <i class="fas fa-trash"></i> Vider les logs
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function saveSettings() {
+    const settings = {
+        updateInterval: document.getElementById('updateInterval').value,
+        alertThreshold: document.getElementById('alertThreshold').value,
+        emailNotifications: document.getElementById('emailNotifications').checked,
+        smsNotifications: document.getElementById('smsNotifications').checked
+    };
+    
+    localStorage.setItem('systemSettings', JSON.stringify(settings));
+    showNotification('Paramètres sauvegardés avec succès', 'success');
+}
+
+function resetSettings() {
+    document.getElementById('settingsForm').reset();
+    localStorage.removeItem('systemSettings');
+    showNotification('Paramètres réinitialisés', 'info');
+}
+
+function exportData() {
+    showNotification('Export des données en cours...', 'info');
+}
+
+function clearLogs() {
+    if (confirm('Êtes-vous sûr de vouloir vider tous les logs ?')) {
+        showNotification('Logs vidés avec succès', 'success');
+    }
+}
+
+document.getElementById('settingsForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    saveSettings();
+});
+
+// Charger les paramètres sauvegardés
+window.addEventListener('load', function() {
+    const saved = localStorage.getItem('systemSettings');
+    if (saved) {
+        const settings = JSON.parse(saved);
+        document.getElementById('updateInterval').value = settings.updateInterval || 5;
+        document.getElementById('alertThreshold').value = settings.alertThreshold || 80;
+        document.getElementById('emailNotifications').checked = settings.emailNotifications || false;
+        document.getElementById('smsNotifications').checked = settings.smsNotifications || false;
+    }
+});
+</script>
+{% endblock %}

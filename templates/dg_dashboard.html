@@ -1,0 +1,551 @@
+{% extends "base.html" %}
+
+{% block title %}Espace DG - Maintenance Prédictive{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">
+        <i class="fas fa-user-tie"></i> Espace Directeur Général
+    </h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <button type="button" class="btn btn-danger pulse" onclick="emergencyStop()">
+                <i class="fas fa-hand-paper"></i> Arrêt d'Urgence
+            </button>
+            <button type="button" class="btn btn-warning" onclick="generateReport()">
+                <i class="fas fa-file-pdf"></i> Rapport
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Alertes critiques en temps réel -->
+<div class="row mb-4" id="critical-alerts-section">
+    <div class="col-12">
+        <div class="card border-danger">
+            <div class="card-header bg-danger text-white">
+                <h4 class="mb-0">
+                    <i class="fas fa-exclamation-triangle pulse"></i> Alertes Critiques - 
+                    <span id="critical-count">0</span> active(s)
+                </h4>
+            </div>
+            <div class="card-body">
+                <div id="critical-alerts">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> Aucune alerte critique active
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- KPIs DG -->
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card border-danger">
+            <div class="metric-value text-danger" id="danger-countdown">--</div>
+            <div class="metric-label">
+                <i class="fas fa-clock"></i> Prochain Danger
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card border-warning">
+            <div class="metric-value text-warning" id="dg-notifications">0</div>
+            <div class="metric-label">
+                <i class="fas fa-bell"></i> Notifications DG
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card border-primary">
+            <div class="metric-value text-primary" id="production-impact">0%</div>
+            <div class="metric-label">
+                <i class="fas fa-industry"></i> Impact Production
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card border-success">
+            <div class="metric-value text-success" id="cost-impact">0€</div>
+            <div class="metric-label">
+                <i class="fas fa-euro-sign"></i> Coût Estimé
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tableau de bord stratégique -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-area"></i> Tendance des Risques (24h)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="riskTrendChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-sitemap"></i> Répartition par Localisation</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="locationChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Actions requises -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-tasks"></i> Actions Requises Immédiatement</h5>
+            </div>
+            <div class="card-body">
+                <div id="required-actions">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> Aucune action immédiate requise
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- État des localisations -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-map-marker-alt"></i> État des Localisations</h5>
+            </div>
+            <div class="card-body">
+                <div class="row" id="locations-grid">
+                    <!-- Les localisations seront chargées dynamiquement -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de confirmation d'arrêt d'urgence -->
+<div class="modal fade" id="emergencyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-exclamation-triangle"></i> Confirmation Arrêt d'Urgence
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>ATTENTION:</strong> Cette action va arrêter immédiatement tous les équipements critiques.</p>
+                <p>Veuillez confirmer votre identité et la raison de cet arrêt d'urgence.</p>
+                <form id="emergencyForm">
+                    <div class="mb-3">
+                        <label class="form-label">Mot de passe DG</label>
+                        <input type="password" class="form-control" id="dgPassword" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Raison de l'arrêt</label>
+                        <textarea class="form-control" id="emergencyReason" rows="3" required></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" onclick="confirmEmergencyStop()">
+                    <i class="fas fa-hand-paper"></i> Confirmer Arrêt d'Urgence
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let riskTrendChart = null;
+let locationChart = null;
+
+// Initialisation des graphiques DG
+function initDGCharts() {
+    // Graphique de tendance des risques
+    const riskCtx = document.getElementById('riskTrendChart').getContext('2d');
+    riskTrendChart = new Chart(riskCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Risque Catastrophique',
+                    data: [],
+                    borderColor: '#e74c3c',
+                    backgroundColor: 'rgba(231, 76, 60, 0.1)',
+                    tension: 0.4
+                },
+                {
+                    label: 'Risque Critique',
+                    data: [],
+                    borderColor: '#f39c12',
+                    backgroundColor: 'rgba(243, 156, 18, 0.1)',
+                    tension: 0.4
+                },
+                {
+                    label: 'Risque Élevé',
+                    data: [],
+                    borderColor: '#3498db',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    tension: 0.4
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+    
+    // Graphique par localisation
+    const locationCtx = document.getElementById('locationChart').getContext('2d');
+    locationChart = new Chart(locationCtx, {
+        type: 'radar',
+        data: {
+            labels: ['Atelier A', 'Atelier B', 'Ligne 1', 'Ligne 2', 'Zone Hydraulique', 'Zone Électrique'],
+            datasets: [{
+                label: 'Niveau de Risque',
+                data: [0, 0, 0, 0, 0, 0],
+                borderColor: '#e74c3c',
+                backgroundColor: 'rgba(231, 76, 60, 0.2)',
+                pointBackgroundColor: '#e74c3c'
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                r: {
+                    beginAtZero: true,
+                    max: 100
+                }
+            }
+        }
+    });
+}
+
+// Mise à jour du tableau de bord DG
+function updateDashboard(data) {
+    // Mise à jour des KPIs
+    updateDGKPIs(data);
+    
+    // Mise à jour des alertes critiques
+    updateCriticalAlerts(data.dg_alerts);
+    
+    // Mise à jour des graphiques
+    updateDGCharts(data);
+    
+    // Mise à jour des actions requises
+    updateRequiredActions(data);
+    
+    // Mise à jour de la grille des localisations
+    updateLocationsGrid(data);
+}
+
+// Mise à jour des KPIs DG
+function updateDGKPIs(data) {
+    // Compte à rebours du prochain danger
+    if (data.dg_alerts && data.dg_alerts.urgent_alerts && data.dg_alerts.urgent_alerts.length > 0) {
+        const nextDanger = data.dg_alerts.urgent_alerts[0];
+        const hours = nextDanger.time_to_event_hours || 0;
+        const minutes = (hours * 60) % 60;
+        document.getElementById('danger-countdown').textContent = 
+            `${Math.floor(hours)}h ${Math.floor(minutes)}min`;
+    } else {
+        document.getElementById('danger-countdown').textContent = '--';
+    }
+    
+    // Notifications DG
+    document.getElementById('dg-notifications').textContent = 
+        data.dg_alerts?.notifications_sent || 0;
+    
+    // Impact production
+    const prodImpact = calculateProductionImpact(data);
+    document.getElementById('production-impact').textContent = prodImpact + '%';
+    
+    // Coût estimé
+    const costImpact = calculateCostImpact(data);
+    document.getElementById('cost-impact').textContent = costImpact.toLocaleString() + '€';
+}
+
+// Mise à jour des alertes critiques
+function updateCriticalAlerts(dgAlerts) {
+    const container = document.getElementById('critical-alerts');
+    const countElement = document.getElementById('critical-count');
+    
+    if (dgAlerts && dgAlerts.urgent_count > 0) {
+        countElement.textContent = dgAlerts.urgent_count;
+        
+        container.innerHTML = dgAlerts.urgent_alerts.map(alert => `
+            <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="flex-grow-1">
+                        <h6 class="alert-heading">
+                            <i class="fas fa-exclamation-triangle pulse"></i> 
+                            ${alert.severity.toUpperCase()} - ${alert.equipment_data?.equipment_id || 'N/A'}
+                        </h6>
+                        <p class="mb-2">
+                            <strong>Localisation:</strong> ${alert.equipment_data?.location || 'N/A'}<br>
+                            <strong>Type:</strong> ${alert.equipment_data?.equipment_type || 'N/A'}<br>
+                            <strong>Temps avant danger:</strong> 
+                            <span class="countdown">${alert.time_to_event_hours?.toFixed(1) || 'N/A'} heures</span>
+                        </p>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <small><strong>Impact Production:</strong><br>
+                                ${(alert.impact_assessment?.impact_factors?.production_impact * 100 || 0).toFixed(1)}%</small>
+                            </div>
+                            <div class="col-md-3">
+                                <small><strong>Impact Sécurité:</strong><br>
+                                ${(alert.impact_assessment?.impact_factors?.safety_impact * 100 || 0).toFixed(1)}%</small>
+                            </div>
+                            <div class="col-md-3">
+                                <small><strong>Coût estimé:</strong><br>
+                                ${(alert.impact_assessment?.estimated_cost_impact || 0).toLocaleString()} €</small>
+                            </div>
+                            <div class="col-md-3">
+                                <small><strong>Temps d'arrêt:</strong><br>
+                                ${alert.impact_assessment?.estimated_downtime_hours || 0} heures</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ms-3">
+                        <button class="btn btn-sm btn-light mb-2" onclick="acknowledgeDGAlert('${alert.alert_id}')">
+                            <i class="fas fa-check"></i> Acquitter
+                        </button>
+                        <br>
+                        <button class="btn btn-sm btn-warning" onclick="callEmergencyTeam('${alert.equipment_data?.equipment_id}')">
+                            <i class="fas fa-phone"></i> Appeler
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } else {
+        countElement.textContent = '0';
+        container.innerHTML = `
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle"></i> Aucune alerte critique active
+            </div>
+        `;
+    }
+}
+
+// Mise à jour des graphiques DG
+function updateDGCharts(data) {
+    if (!riskTrendChart || !locationChart) return;
+    
+    // Mise à jour du graphique de tendance
+    const now = new Date().toLocaleTimeString();
+    riskTrendChart.data.labels.push(now);
+    
+    if (data.dg_alerts && data.dg_alerts.alert_summary) {
+        riskTrendChart.data.datasets[0].data.push(data.dg_alerts.alert_summary.catastrophic || 0);
+        riskTrendChart.data.datasets[1].data.push(data.dg_alerts.alert_summary.critical || 0);
+        riskTrendChart.data.datasets[2].data.push(data.dg_alerts.alert_summary.high || 0);
+    }
+    
+    // Garder seulement les 20 dernières valeurs
+    if (riskTrendChart.data.labels.length > 20) {
+        riskTrendChart.data.labels.shift();
+        riskTrendChart.data.datasets.forEach(dataset => dataset.data.shift());
+    }
+    
+    riskTrendChart.update();
+    
+    // Mise à jour du graphique par localisation (simulation)
+    const locationRisks = calculateLocationRisks(data);
+    locationChart.data.datasets[0].data = locationRisks;
+    locationChart.update();
+}
+
+// Mise à jour des actions requises
+function updateRequiredActions(data) {
+    const container = document.getElementById('required-actions');
+    const actions = generateRequiredActions(data);
+    
+    if (actions.length > 0) {
+        container.innerHTML = actions.map(action => `
+            <div class="alert alert-${action.priority} alert-dismissible fade show mb-2" role="alert">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="alert-heading mb-1">
+                            <i class="fas fa-${action.icon}"></i> ${action.title}
+                        </h6>
+                        <p class="mb-1">${action.description}</p>
+                        <small><strong>Délai:</strong> ${action.deadline}</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-${action.priority}" onclick="executeAction('${action.id}')">
+                        <i class="fas fa-play"></i> Exécuter
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    } else {
+        container.innerHTML = `
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle"></i> Aucune action immédiate requise
+            </div>
+        `;
+    }
+}
+
+// Mise à jour de la grille des localisations
+function updateLocationsGrid(data) {
+    const container = document.getElementById('locations-grid');
+    const locations = [
+        { name: 'Atelier A', icon: 'fa-welding', color: 'primary' },
+        { name: 'Atelier B', icon: 'fa-robot', color: 'success' },
+        { name: 'Ligne 1', icon: 'fa-conveyor-belt', color: 'warning' },
+        { name: 'Ligne 2', icon: 'fa-conveyor-belt', color: 'warning' },
+        { name: 'Zone Hydraulique', icon: 'fa-water', color: 'info' },
+        { name: 'Zone Électrique', icon: 'fa-bolt', color: 'danger' }
+    ];
+    
+    container.innerHTML = locations.map(loc => {
+        const risk = Math.random() * 100; // Simulation
+        const statusClass = risk > 80 ? 'danger' : risk > 60 ? 'warning' : 'success';
+        
+        return `
+            <div class="col-md-4 mb-3">
+                <div class="card border-${statusClass}">
+                    <div class="card-body text-center">
+                        <i class="fas ${loc.icon} fa-3x text-${loc.color} mb-2"></i>
+                        <h6>${loc.name}</h6>
+                        <div class="progress mb-2">
+                            <div class="progress-bar bg-${statusClass}" style="width: ${risk}%"></div>
+                        </div>
+                        <small>Risque: ${risk.toFixed(1)}%</small>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Fonctions utilitaires
+function calculateProductionImpact(data) {
+    // Calcul de l'impact sur la production
+    if (data.dg_alerts && data.dg_alerts.urgent_alerts) {
+        return data.dg_alerts.urgent_alerts.reduce((total, alert) => {
+            return total + (alert.impact_assessment?.impact_factors?.production_impact || 0) * 100;
+        }, 0) / Math.max(data.dg_alerts.urgent_alerts.length, 1);
+    }
+    return 0;
+}
+
+function calculateCostImpact(data) {
+    // Calcul du coût total estimé
+    if (data.dg_alerts && data.dg_alerts.urgent_alerts) {
+        return data.dg_alerts.urgent_alerts.reduce((total, alert) => {
+            return total + (alert.impact_assessment?.estimated_cost_impact || 0);
+        }, 0);
+    }
+    return 0;
+}
+
+function calculateLocationRisks(data) {
+    // Simulation des risques par localisation
+    return Array(6).fill(0).map(() => Math.random() * 100);
+}
+
+function generateRequiredActions(data) {
+    const actions = [];
+    
+    if (data.dg_alerts && data.dg_alerts.urgent_count > 0) {
+        actions.push({
+            id: 'emergency_team',
+            title: 'Déclencher Équipe d\'Urgence',
+            description: 'Alerte critique détectée, intervention immédiate requise',
+            priority: 'danger',
+            icon: 'fa-users',
+            deadline: 'Immédiat'
+        });
+    }
+    
+    if (data.equipment_status && data.equipment_status.critical > 0) {
+        actions.push({
+            id: 'maintenance_priority',
+            title: 'Maintenance Prioritaire',
+            description: `${data.equipment_status.critical} équipements critiques nécessitent une attention immédiate`,
+            priority: 'warning',
+            icon: 'fa-wrench',
+            deadline: '1 heure'
+        });
+    }
+    
+    return actions;
+}
+
+// Fonctions d'action
+function emergencyStop() {
+    const modal = new bootstrap.Modal(document.getElementById('emergencyModal'));
+    modal.show();
+}
+
+function confirmEmergencyStop() {
+    const password = document.getElementById('dgPassword').value;
+    const reason = document.getElementById('emergencyReason').value;
+    
+    // Simulation de validation
+    if (password === 'dg123') {
+        showNotification('Arrêt d\'urgence déclenché avec succès', 'danger');
+        bootstrap.Modal.getInstance(document.getElementById('emergencyModal')).hide();
+        
+        // Vider le formulaire
+        document.getElementById('emergencyForm').reset();
+    } else {
+        showNotification('Mot de passe incorrect', 'danger');
+    }
+}
+
+function generateReport() {
+    showNotification('Génération du rapport DG en cours...', 'info');
+    // Simulation de génération de rapport
+    setTimeout(() => {
+        showNotification('Rapport généré avec succès', 'success');
+    }, 2000);
+}
+
+function acknowledgeDGAlert(alertId) {
+    showNotification(`Alerte DG ${alertId} acquittée`, 'success');
+}
+
+function callEmergencyTeam(equipmentId) {
+    showNotification(`Équipe d'urgence appelée pour ${equipmentId}`, 'warning');
+}
+
+function executeAction(actionId) {
+    showNotification(`Action ${actionId} exécutée`, 'success');
+}
+
+// Initialisation
+document.addEventListener('DOMContentLoaded', function() {
+    initDGCharts();
+    
+    // Charger les données initiales
+    fetch('/api/dashboard/data')
+        .then(response => response.json())
+        .then(data => updateDashboard(data))
+        .catch(error => console.error('Erreur chargement données DG:', error));
+});
+</script>
+{% endblock %}

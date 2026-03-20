@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Système de Maintenance Prédictive{% endblock %}</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --success-color: #27ae60;
+            --warning-color: #f39c12;
+            --danger-color: #e74c3c;
+            --dark-color: #1a1a1a;
+            --light-color: #ecf0f1;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .navbar {
+            background: var(--primary-color) !important;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .navbar-brand {
+            font-weight: bold;
+            font-size: 1.5rem;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        
+        .status-online { background-color: var(--success-color); }
+        .status-offline { background-color: var(--danger-color); }
+        .status-warning { background-color: var(--warning-color); }
+        
+        .metric-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+        }
+        
+        .metric-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+        
+        .metric-label {
+            color: #666;
+            font-size: 0.9rem;
+            margin-top: 5px;
+        }
+        
+        .alert-critical {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            border: none;
+        }
+        
+        .alert-warning {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+            color: white;
+            border: none;
+        }
+        
+        .alert-info {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+        }
+        
+        .equipment-card {
+            border-left: 4px solid var(--secondary-color);
+            margin-bottom: 15px;
+        }
+        
+        .equipment-card.critical {
+            border-left-color: var(--danger-color);
+        }
+        
+        .equipment-card.warning {
+            border-left-color: var(--warning-color);
+        }
+        
+        .equipment-card.good {
+            border-left-color: var(--success-color);
+        }
+        
+        .health-bar {
+            height: 8px;
+            border-radius: 4px;
+            background: #e0e0e0;
+            overflow: hidden;
+        }
+        
+        .health-fill {
+            height: 100%;
+            transition: width 0.5s ease;
+        }
+        
+        .health-fill.excellent { background: var(--success-color); }
+        .health-fill.good { background: #3498db; }
+        .health-fill.warning { background: var(--warning-color); }
+        .health-fill.critical { background: var(--danger-color); }
+        
+        .sidebar {
+            background: var(--dark-color);
+            min-height: 100vh;
+            color: white;
+        }
+        
+        .sidebar .nav-link {
+            color: #b0b0b0;
+            padding: 15px 20px;
+            border-radius: 0;
+            transition: all 0.3s ease;
+        }
+        
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            background: var(--secondary-color);
+            color: white;
+        }
+        
+        .main-content {
+            background: #f8f9fa;
+            min-height: 100vh;
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .dg-alert {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            animation: pulse 2s infinite;
+        }
+        
+        .countdown {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--danger-color);
+        }
+    </style>
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="fas fa-industry"></i> Maintenance Prédictive
+            </a>
+            
+            <div class="navbar-nav ms-auto">
+                <div class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                        <i class="fas fa-cog"></i> Système
+                    </a>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="#" onclick="initializeSystem()">
+                            <i class="fas fa-play"></i> Initialiser
+                        </a></li>
+                        <li><a class="dropdown-item" href="#" onclick="startMonitoring()">
+                            <i class="fas fa-start"></i> Démarrer
+                        </a></li>
+                        <li><a class="dropdown-item" href="#" onclick="stopMonitoring()">
+                            <i class="fas fa-stop"></i> Arrêter
+                        </a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{{ url_for('settings') }}">
+                            <i class="fas fa-cog"></i> Configuration
+                        </a></li>
+                    </ul>
+                </div>
+                
+                <div class="nav-item">
+                    <span class="navbar-text">
+                        <span class="status-indicator" id="system-status"></span>
+                        <span id="system-status-text">Hors ligne</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <nav class="col-md-2 d-none d-md-block sidebar">
+                <div class="position-sticky pt-3">
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('dashboard') }}">
+                                <i class="fas fa-tachometer-alt"></i> Tableau de bord
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('dg_dashboard') }}">
+                                <i class="fas fa-user-tie"></i> Espace DG
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('equipment') }}">
+                                <i class="fas fa-cogs"></i> Équipements
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('alerts') }}">
+                                <i class="fas fa-exclamation-triangle"></i> Alertes
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('settings') }}">
+                                <i class="fas fa-cog"></i> Configuration
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main content -->
+            <main class="col-md-10 ms-sm-auto px-md-4 main-content">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Socket.IO Connection -->
+    <script>
+        const socket = io();
+        
+        socket.on('connect', function() {
+            console.log('Connecté au serveur WebSocket');
+        });
+        
+        socket.on('status', function(data) {
+            updateSystemStatus(data);
+        });
+        
+        socket.on('dashboard_update', function(data) {
+            updateDashboard(data);
+        });
+        
+        function updateSystemStatus(status) {
+            const statusIndicator = document.getElementById('system-status');
+            const statusText = document.getElementById('system-status-text');
+            
+            if (status.monitoring) {
+                statusIndicator.className = 'status-indicator status-online';
+                statusText.textContent = 'En ligne';
+            } else if (status.initialized) {
+                statusIndicator.className = 'status-indicator status-warning';
+                statusText.textContent = 'Initialisé';
+            } else {
+                statusIndicator.className = 'status-indicator status-offline';
+                statusText.textContent = 'Hors ligne';
+            }
+        }
+        
+        function updateDashboard(data) {
+            // Cette fonction sera surchargée dans les pages spécifiques
+            console.log('Mise à jour du tableau de bord:', data);
+        }
+        
+        // Fonctions système
+        async function initializeSystem() {
+            try {
+                const response = await fetch('/api/system/initialize', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    showNotification('Système initialisé avec succès', 'success');
+                } else {
+                    showNotification('Erreur: ' + result.error, 'danger');
+                }
+            } catch (error) {
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+        
+        async function startMonitoring() {
+            try {
+                const response = await fetch('/api/system/start', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    showNotification('Monitoring démarré', 'success');
+                } else {
+                    showNotification('Erreur: ' + result.error, 'danger');
+                }
+            } catch (error) {
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+        
+        async function stopMonitoring() {
+            try {
+                const response = await fetch('/api/system/stop', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    showNotification('Monitoring arrêté', 'warning');
+                } else {
+                    showNotification('Erreur: ' + result.error, 'danger');
+                }
+            } catch (error) {
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+        
+        function showNotification(message, type) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+            alertDiv.style.top = '20px';
+            alertDiv.style.right = '20px';
+            alertDiv.style.zIndex = '9999';
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            document.body.appendChild(alertDiv);
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+        
+        // Mise à jour automatique
+        setInterval(async () => {
+            try {
+                const response = await fetch('/api/system/status');
+                const status = await response.json();
+                updateSystemStatus(status);
+            } catch (error) {
+                console.error('Erreur mise à jour statut:', error);
+            }
+        }, 5000);
+    </script>
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

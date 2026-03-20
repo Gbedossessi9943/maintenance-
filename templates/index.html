@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+
+{% block title %}Accueil - Maintenance Prédictive{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">
+        <i class="fas fa-home"></i> Tableau de Bord Principal
+    </h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <button type="button" class="btn btn-success" onclick="startMonitoring()">
+                <i class="fas fa-play"></i> Démarrer
+            </button>
+            <button type="button" class="btn btn-danger" onclick="stopMonitoring()">
+                <i class="fas fa-stop"></i> Arrêter
+            </button>
+        </div>
+        <button type="button" class="btn btn-warning" onclick="simulateCritical()">
+            <i class="fas fa-exclamation-triangle"></i> Simulation Critique
+        </button>
+    </div>
+</div>
+
+<!-- Métriques principales -->
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card">
+            <div class="metric-value" id="total-equipment">0</div>
+            <div class="metric-label">
+                <i class="fas fa-cogs"></i> Équipements
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card">
+            <div class="metric-value text-danger" id="critical-equipment">0</div>
+            <div class="metric-label">
+                <i class="fas fa-exclamation-circle"></i> Critiques
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card">
+            <div class="metric-value text-warning" id="maintenance-needed">0</div>
+            <div class="metric-label">
+                <i class="fas fa-wrench"></i> Maintenance
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="metric-card">
+            <div class="metric-value text-success" id="system-health">0%</div>
+            <div class="metric-label">
+                <i class="fas fa-heartbeat"></i> Santé Système
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Alertes DG urgentes -->
+<div class="row mb-4" id="dg-alerts-container">
+    <div class="col-12">
+        <h4><i class="fas fa-user-tie"></i> Alertes DG Urgentes</h4>
+        <div id="dg-alerts-list">
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i> Aucune alerte DG active
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Graphiques et statistiques -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-line"></i> Évolution de la Santé des Équipements</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="healthChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-pie"></i> Répartition des Alertes</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="alertChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Équipements récents -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs"></i> État des Équipements</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Type</th>
+                                <th>Localisation</th>
+                                <th>Santé</th>
+                                <th>Statut</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="equipment-table">
+                            <tr>
+                                <td colspan="6" class="text-center">
+                                    <div class="loading-spinner"></div> Chargement...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let healthChart = null;
+let alertChart = null;
+
+// Initialisation des graphiques
+function initCharts() {
+    // Graphique de santé
+    const healthCtx = document.getElementById('healthChart').getContext('2d');
+    healthChart = new Chart(healthCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Santé moyenne (%)',
+                data: [],
+                borderColor: '#3498db',
+                backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100
+                }
+            }
+        }
+    });
+    
+    // Graphique d'alertes
+    const alertCtx = document.getElementById('alertChart').getContext('2d');
+    alertChart = new Chart(alertCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Critique', 'Élevé', 'Moyen', 'Faible'],
+            datasets: [{
+                data: [0, 0, 0, 0],
+                backgroundColor: ['#e74c3c', '#f39c12', '#3498db', '#27ae60']
+            }]
+        },
+        options: {
+            responsive: true
+        }
+    });
+}
+
+// Mise à jour du tableau de bord
+function updateDashboard(data) {
+    // Mise à jour des métriques
+    document.getElementById('total-equipment').textContent = data.equipment_status?.total || 0;
+    document.getElementById('critical-equipment').textContent = data.equipment_status?.critical || 0;
+    document.getElementById('maintenance-needed').textContent = data.equipment_status?.maintenance_needed || 0;
+    document.getElementById('system-health').textContent = (data.equipment_status?.average_health || 0).toFixed(1) + '%';
+    
+    // Mise à jour des alertes DG
+    updateDGAlerts(data.dg_alerts);
+    
+    // Mise à jour des graphiques
+    updateCharts(data);
+    
+    // Mise à jour du tableau d'équipements
+    updateEquipmentTable();
+}
+
+// Mise à jour des alertes DG
+function updateDGAlerts(dgAlerts) {
+    const container = document.getElementById('dg-alerts-list');
+    
+    if (dgAlerts && dgAlerts.urgent_count > 0) {
+        container.innerHTML = dgAlerts.urgent_alerts.map(alert => `
+            <div class="dg-alert">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6><i class="fas fa-exclamation-triangle"></i> ${alert.severity.toUpperCase()}</h6>
+                        <p class="mb-1">
+                            <strong>Équipement:</strong> ${alert.equipment_data?.equipment_id || 'N/A'}<br>
+                            <strong>Localisation:</strong> ${alert.equipment_data?.location || 'N/A'}<br>
+                            <strong>Danger dans:</strong> <span class="countdown">${alert.time_to_event_hours?.toFixed(1) || 'N/A'} heures</span>
+                        </p>
+                    </div>
+                    <div class="text-end">
+                        <small>${new Date(alert.timestamp).toLocaleTimeString()}</small>
+                        <br>
+                        <button class="btn btn-sm btn-light mt-2" onclick="acknowledgeAlert('${alert.alert_id}')">
+                            <i class="fas fa-check"></i> Acquitter
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } else {
+        container.innerHTML = `
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle"></i> Aucune alerte DG active
+            </div>
+        `;
+    }
+}
+
+// Mise à jour des graphiques
+function updateCharts(data) {
+    if (!healthChart || !alertChart) return;
+    
+    // Mise à jour du graphique de santé
+    const now = new Date().toLocaleTimeString();
+    healthChart.data.labels.push(now);
+    healthChart.data.datasets[0].data.push(data.equipment_status?.average_health || 0);
+    
+    // Garder seulement les 10 dernières valeurs
+    if (healthChart.data.labels.length > 10) {
+        healthChart.data.labels.shift();
+        healthChart.data.datasets[0].data.shift();
+    }
+    
+    healthChart.update();
+    
+    // Mise à jour du graphique d'alertes
+    if (data.dg_alerts) {
+        alertChart.data.datasets[0].data = [
+            data.dg_alerts.alert_summary?.catastrophic || 0,
+            data.dg_alerts.alert_summary?.critical || 0,
+            data.dg_alerts.alert_summary?.high || 0,
+            data.dg_alerts.alert_summary?.medium || 0
+        ];
+        alertChart.update();
+    }
+}
+
+// Mise à jour du tableau d'équipements
+async function updateEquipmentTable() {
+    try {
+        const response = await fetch('/api/equipment/list');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('equipment-table');
+        
+        if (data.equipment && data.equipment.length > 0) {
+            tbody.innerHTML = data.equipment.map(eq => {
+                const health = eq.health_score || 0;
+                const healthClass = health > 80 ? 'success' : health > 60 ? 'warning' : 'danger';
+                const statusClass = health > 80 ? 'good' : health > 60 ? 'warning' : 'critical';
+                
+                return `
+                    <tr>
+                        <td><strong>${eq.equipment_id}</strong></td>
+                        <td>${eq.equipment_type}</td>
+                        <td>${eq.location}</td>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="health-bar flex-grow-1 me-2">
+                                    <div class="health-fill ${healthClass}" style="width: ${health}%"></div>
+                                </div>
+                                <span>${health.toFixed(1)}%</span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge bg-${healthClass}">${statusClass.toUpperCase()}</span>
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewEquipment('${eq.equipment_id}')">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        } else {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-muted">
+                        Aucun équipement trouvé
+                    </td>
+                </tr>
+            `;
+        }
+    } catch (error) {
+        console.error('Erreur mise à jour tableau équipements:', error);
+    }
+}
+
+// Simulation de scénario critique
+async function simulateCritical() {
+    try {
+        const response = await fetch('/api/simulation/critical', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'}
+        });
+        const result = await response.json();
+        
+        if (result.success) {
+            showNotification('Scénario critique simulé avec succès', 'warning');
+        } else {
+            showNotification('Erreur: ' + result.error, 'danger');
+        }
+    } catch (error) {
+        showNotification('Erreur de communication', 'danger');
+    }
+}
+
+// Voir détails d'un équipement
+function viewEquipment(equipmentId) {
+    window.location.href = `/equipment?id=${equipmentId}`;
+}
+
+// Acquitter une alerte
+function acknowledgeAlert(alertId) {
+    showNotification(`Alerte ${alertId} acquittée`, 'success');
+}
+
+// Initialisation au chargement
+document.addEventListener('DOMContentLoaded', function() {
+    initCharts();
+    
+    // Charger les données initiales
+    fetch('/api/dashboard/data')
+        .then(response => response.json())
+        .then(data => updateDashboard(data))
+        .catch(error => console.error('Erreur chargement données:', error));
+});
+
+// Surcharge de la fonction de mise à jour du tableau de bord
+function updateDashboard(data) {
+    // Appel de la fonction parente
+    if (typeof updateDashboardBase === 'function') {
+        updateDashboardBase(data);
+    }
+    
+    // Mise à jour spécifique à cette page
+    updateDashboard(data);
+}
+</script>
+{% endblock %}

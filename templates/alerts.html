@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+
+{% block title %}Alertes - Maintenance Prédictive{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2><i class="fas fa-exclamation-triangle"></i> Gestion des Alertes</h2>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-bell"></i> Alertes Actives</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label for="severityFilter">Filtrer par sévérité:</label>
+                                <select class="form-control" id="severityFilter" onchange="filterAlerts()">
+                                    <option value="">Toutes</option>
+                                    <option value="critical">Critique</option>
+                                    <option value="warning">Avertissement</option>
+                                    <option value="info">Information</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label for="statusFilter">Filtrer par statut:</label>
+                                <select class="form-control" id="statusFilter" onchange="filterAlerts()">
+                                    <option value="">Tous</option>
+                                    <option value="active">Actives</option>
+                                    <option value="acknowledged">Acknowledgeées</option>
+                                    <option value="resolved">Résolues</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-striped" id="alertsTable">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Équipement</th>
+                                    <th>Type</th>
+                                    <th>Sévérité</th>
+                                    <th>Date</th>
+                                    <th>Statut</th>
+                                    <th>Message</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alertsTableBody">
+                                <!-- Les données seront chargées via JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-bar"></i> Statistiques des Alertes</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="alertsStatsChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-clock"></i> Alertes Récentes</h5>
+                </div>
+                <div class="card-body">
+                    <div id="recentAlerts">
+                        <!-- Alertes récentes seront chargées ici -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal pour les détails d'alerte -->
+    <div class="modal fade" id="alertModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Détails de l'Alerte</h5>
+                    <button type="button" class="close" data-dismiss="modal">
+                        <span>&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" id="alertModalBody">
+                    <!-- Détails seront chargés ici -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-warning" onclick="acknowledgeAlert()">
+                        <i class="fas fa-check"></i> Acknowledge
+                    </button>
+                    <button type="button" class="btn btn-success" onclick="resolveAlert()">
+                        <i class="fas fa-check-circle"></i> Résoudre
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentAlertId = null;
+let allAlerts = [];
+
+function loadAlertsData() {
+    fetch('/api/alerts/list')
+        .then(response => response.json())
+        .then(data => {
+            allAlerts = data;
+            displayAlerts(data);
+            updateStats(data);
+            updateRecentAlerts(data);
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+            showNotification('Erreur lors du chargement des alertes', 'error');
+        });
+}
+
+function displayAlerts(alerts) {
+    const tbody = document.getElementById('alertsTableBody');
+    tbody.innerHTML = '';
+    
+    alerts.forEach(alert => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${alert.id}</td>
+            <td>${alert.equipment_name || 'N/A'}</td>
+            <td>${alert.type}</td>
+            <td>
+                <span class="badge badge-${getSeverityClass(alert.severity)}">
+                    ${alert.severity}
+                </span>
+            </td>
+            <td>${formatDate(alert.timestamp)}</td>
+            <td>
+                <span class="badge badge-${getStatusClass(alert.status)}">
+                    ${alert.status}
+                </span>
+            </td>
+            <td>${alert.message}</td>
+            <td>
+                <button class="btn btn-sm btn-info" onclick="viewAlertDetails('${alert.id}')">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button class="btn btn-sm btn-warning" onclick="acknowledgeAlertById('${alert.id}')">
+                    <i class="fas fa-check"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function getSeverityClass(severity) {
+    switch(severity.toLowerCase()) {
+        case 'critical': return 'danger';
+        case 'warning': return 'warning';
+        case 'info': return 'info';
+        default: return 'secondary';
+    }
+}
+
+function getStatusClass(status) {
+    switch(status.toLowerCase()) {
+        case 'active': return 'danger';
+        case 'acknowledged': return 'warning';
+        case 'resolved': return 'success';
+        default: return 'secondary';
+    }
+}
+
+function formatDate(timestamp) {
+    if (!timestamp) return 'N/A';
+    const date = new Date(timestamp);
+    return date.toLocaleString('fr-FR');
+}
+
+function filterAlerts() {
+    const severityFilter = document.getElementById('severityFilter').value;
+    const statusFilter = document.getElementById('statusFilter').value;
+    
+    let filtered = allAlerts;
+    
+    if (severityFilter) {
+        filtered = filtered.filter(alert => alert.severity === severityFilter);
+    }
+    
+    if (statusFilter) {
+        filtered = filtered.filter(alert => alert.status === statusFilter);
+    }
+    
+    displayAlerts(filtered);
+}
+
+function viewAlertDetails(alertId) {
+    currentAlertId = alertId;
+    const alert = allAlerts.find(a => a.id === alertId);
+    
+    if (alert) {
+        const modalBody = document.getElementById('alertModalBody');
+        modalBody.innerHTML = `
+            <div class="row">
+                <div class="col-md-6">
+                    <strong>ID:</strong> ${alert.id}<br>
+                    <strong>Équipement:</strong> ${alert.equipment_name || 'N/A'}<br>
+                    <strong>Type:</strong> ${alert.type}<br>
+                    <strong>Sévérité:</strong> <span class="badge badge-${getSeverityClass(alert.severity)}">${alert.severity}</span><br>
+                    <strong>Statut:</strong> <span class="badge badge-${getStatusClass(alert.status)}">${alert.status}</span>
+                </div>
+                <div class="col-md-6">
+                    <strong>Date:</strong> ${formatDate(alert.timestamp)}<br>
+                    <strong>Localisation:</strong> ${alert.location || 'N/A'}<br>
+                    <strong>Impact:</strong> ${alert.impact || 'N/A'}<br>
+                    <strong>Action requise:</strong> ${alert.action_required || 'N/A'}
+                </div>
+            </div>
+            <hr>
+            <h6>Message</h6>
+            <p>${alert.message}</p>
+            ${alert.details ? `<h6>Détails techniques</h6><pre>${alert.details}</pre>` : ''}
+        `;
+        
+        $('#alertModal').modal('show');
+    }
+}
+
+function acknowledgeAlert() {
+    if (currentAlertId) {
+        acknowledgeAlertById(currentAlertId);
+    }
+}
+
+function acknowledgeAlertById(alertId) {
+    showNotification(`Alerte ${alertId} acknowledgeée`, 'success');
+    loadAlertsData();
+}
+
+function resolveAlert() {
+    if (currentAlertId) {
+        showNotification(`Alerte ${currentAlertId} résolue`, 'success');
+        $('#alertModal').modal('hide');
+        loadAlertsData();
+    }
+}
+
+function updateStats(alerts) {
+    const stats = {
+        critical: alerts.filter(a => a.severity === 'critical').length,
+        warning: alerts.filter(a => a.severity === 'warning').length,
+        info: alerts.filter(a => a.severity === 'info').length
+    };
+    
+    updateChart('alertsStatsChart', ['Critique', 'Avertissement', 'Information'], 
+                [stats.critical, stats.warning, stats.info]);
+}
+
+function updateRecentAlerts(alerts) {
+    const recent = alerts
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+        .slice(0, 5);
+    
+    const container = document.getElementById('recentAlerts');
+    container.innerHTML = recent.map(alert => `
+        <div class="alert alert-${getSeverityClass(alert.severity)} alert-sm">
+            <strong>${alert.equipment_name || 'N/A'}</strong><br>
+            <small>${alert.message}</small><br>
+            <small class="text-muted">${formatDate(alert.timestamp)}</small>
+        </div>
+    `).join('');
+}
+
+function updateChart(canvasId, labels, data) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Nombre d\'alertes',
+                data: data,
+                backgroundColor: ['#dc3545', '#ffc107', '#17a2b8']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+// Charger les données au chargement de la page
+document.addEventListener('DOMContentLoaded', loadAlertsData);
+
+// Rafraîchir les données toutes les 30 secondes
+setInterval(loadAlertsData, 30000);
+</script>
+{% endblock %}
